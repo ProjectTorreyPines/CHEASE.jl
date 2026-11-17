@@ -88,8 +88,14 @@ function write_EXPEQ_file(eq::MartianCHEASE)
     r_bound_norm = eq.r_bound ./ eq.r_geo
     z_bound_norm = eq.z_bound ./ eq.r_geo
 
-    NWBPS = eq.number_walls
+    NWBPS = 1 + length(eq.r_surfaces)
     NDATA = eq.wall_resistivity_type
+    length(eq.z_surfaces) == length(eq.r_surfaces) || error("r_surfaces and z_surfaces differ in number")
+    for (k, (r, z)) in enumerate(zip(eq.r_surfaces, eq.z_surfaces))
+        length(r) == length(z) == length(eq.r_bound) ||
+            error("surface $k has $(length(r)) R and $(length(z)) Z points; CHEASE needs $(length(eq.r_bound)), as the plasma boundary")
+    end
+    NWBPS > 1 && NDATA == 3 && error("NDATA=3 (per-point wall conductivity) is not supported")
 
     write_list = String[]
 
@@ -106,13 +112,10 @@ function write_EXPEQ_file(eq::MartianCHEASE)
         push!(write_list,"$r    $z")
     end
 
-    if NWBPS > 1 ## WHAT TO DO if > 2
-        r_limiter_norm = eq.r_limiter ./ eq.r_geo
-        z_limiter_norm = eq.z_limiter ./ eq.r_geo
-        for (rw,zw) in zip(r_limiter_norm, z_limiter_norm)
+    for (r_surf, z_surf) in zip(eq.r_surfaces, eq.z_surfaces)
+        for (rw, zw) in zip(r_surf ./ eq.r_geo, z_surf ./ eq.r_geo)
             push!(write_list,"$(rw)    $(zw)")
         end
-    
     end
 
     push!(write_list, "$(length(eq.pprime))")
@@ -397,6 +400,39 @@ Base.@kwdef mutable struct CHEASEnamelist
 
     B0EXP::Float64  = 1.5
     R0EXP::Float64  = 3.0
+
+    # The fields below default to the Fortran presets (chease.f PRESET), so the equilibrium is
+    # unchanged unless they are set. Empty vectors are not written, leaving CHEASE's own default.
+
+    NQMIN::Int      = 0    # 1: with NCSCAL=1, take CSSPEC at the q minimum
+
+    # sigma-mesh packing (NMESHC=1 resolves the profiles near the magnetic axis)
+    NMESHC::Int     = 0
+    NPOIDC::Int     = 0
+    SOLPDC::Float64 = 0.0
+    CPLACE::Vector{Float64} = Float64[]
+    CWIDTH::Vector{Float64} = Float64[]
+
+    # s-mesh packing on given s values (NMESHA=1)
+    NPOIDA::Int     = 0
+    APLACE::Vector{Float64} = Float64[]
+    AWIDTH::Vector{Float64} = Float64[]
+
+    # vacuum mesh
+    NVACUUMRNW::Int = 1    # vacuum routine: 0 VACUUMR, 1 VACUUMRNW, 2 VACUUMRNW2
+    RCOIL::Vector{Float64} = Float64[]   # up to 5 coil radii (as RW); a mesh point is put on each > 1
+    ZDEL::Float64   = 0.4
+    ZFRC::Float64   = 1.0
+    NPTS::Int       = 2
+    ZPTS::Vector{Float64} = Float64[]
+    VZ2GP::Float64  = 1.05  # NVACUUMRNW=2 only
+
+    # R,Z box of the EQDSK output
+    NRBOX::Int      = 65
+    NZBOX::Int      = 65
+    RBOXLEN::Float64 = -1.0
+    RBOXLFT::Float64 = -1.0
+    ZBOXLEN::Float64 = 1.5
 end
 
 export CHEASEnamelist
@@ -422,6 +458,7 @@ function write_CHEASEnamelist(
             val = getfield(nl, field)
 
             if val isa Vector
+                isempty(val) && continue
                 println(io, "  $(field)(1) = ", join(val, ", "), ",")
             else
                 println(io, "  $(field) = ", val, ",")
