@@ -97,6 +97,12 @@ function write_EXPEQ_file(eq::MartianCHEASE)
     end
     NWBPS > 1 && NDATA == 3 && error("NDATA=3 (per-point wall conductivity) is not supported")
 
+    # CHEASE places the surfaces outward in the order written, so enforce the innermost-first
+    # invariant here rather than trusting the caller. Ordered on each surface's largest R, which is
+    # how CHEASE itself takes the radii RW(J) it reports.
+    p = sortperm(maximum.(eq.r_surfaces))
+    r_surfaces, z_surfaces = eq.r_surfaces[p], eq.z_surfaces[p]
+
     write_list = String[]
 
     push!(write_list,string(eq.ϵ))
@@ -112,7 +118,7 @@ function write_EXPEQ_file(eq::MartianCHEASE)
         push!(write_list,"$r    $z")
     end
 
-    for (r_surf, z_surf) in zip(eq.r_surfaces, eq.z_surfaces)
+    for (r_surf, z_surf) in zip(r_surfaces, z_surfaces)
         for (rw, zw) in zip(r_surf ./ eq.r_geo, z_surf ./ eq.r_geo)
             push!(write_list,"$(rw)    $(zw)")
         end
