@@ -36,10 +36,11 @@ mutable struct MartianCHEASE
     rho_psi::Union{Missing,Vector{Float64}}
     j_tor::Vector{Float64}
     pprime::Vector{Float64}
-    number_walls::Int  # => NWBPS in EXPEQ
     wall_resistivity_type::Int # => NDATA in EXPEQ
-    r_limiter::Union{Missing,Vector{Float64}}
-    z_limiter::Union{Missing,Vector{Float64}}
+    # bounding surfaces outside the plasma (walls, coil surfaces), innermost first, each with as many
+    # points as the plasma boundary; NWBPS in EXPEQ = 1 + their number
+    r_surfaces::Vector{Vector{Float64}}
+    z_surfaces::Vector{Vector{Float64}}
 end
 
 
